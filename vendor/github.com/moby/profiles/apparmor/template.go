@@ -75,6 +75,7 @@ profile {{.Name}} flags=(attach_disconnected,mediate_deleted) {
   deny /sys/devices/virtual/powercap/** rwklx,
   deny /sys/kernel/security/** rwklx,
 
+{{if ge .Version 208096}}
   # Host (privileged) processes may send signals to container processes.
   signal (receive) peer=unconfined,
   # runc may send signals to container processes (for "docker stop").
@@ -85,15 +86,22 @@ profile {{.Name}} flags=(attach_disconnected,mediate_deleted) {
   signal (receive) peer={{.DaemonProfile}},
   # Container processes may send signals amongst themselves.
   signal (send,receive) peer={{.PeerName}},
+{{end}}
+{{if ge .Version 300000}}
   # With kernel.apparmor_restrict_unprivileged_unconfined=1, an unprivileged
   # profile change is converted to stacking, producing a stacked label such
   # as "<name>//&unconfined".
   # Allow signals to peers with this stacked label as well.
   signal (send,receive) peer={{.StackedPeerName "unconfined"}},
+{{end}}
+{{if ge .Version 208095}}
   # allow processes within the container to trace each other, provided all other LSM and yama settings allow it.
   ptrace (trace,tracedby,read,readby) peer={{.PeerName}},
+{{end}}
+{{if ge .Version 300000}}
   # Same stacked-label peer as the signal rule above.
   ptrace (trace,tracedby,read,readby) peer={{.StackedPeerName "unconfined"}},
+{{end}}
 }
 `
 
@@ -109,11 +117,20 @@ type profileData struct {
 	imports []string
 	// innerImports defines the AppArmor functions to import in the profile.
 	innerImports []string
+	// version is the {major, minor, patch} version of apparmor_parser as a single number.
+	version int
 }
 
 // Abi returns the AppArmor ABI version used by the profile.
 func (d profileData) Abi() string {
 	return d.abi
+}
+
+// Version returns the {major, minor, patch} version of apparmor_parser as a
+// single number, used to gate template features not supported by older
+// apparmor_parser releases.
+func (d profileData) Version() int {
+	return d.version
 }
 
 // Name returns the quoted AppArmor profile name.

@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 	"text/template"
+
+	"github.com/moby/moby/v2/pkg/aaparser"
 )
 
 // profileDirectory is the file store for AppArmor profiles and macros.
@@ -44,6 +46,12 @@ func generate(p *profileData, out io.Writer, macroExistsFn func(string) bool) er
 	if macroExistsFn("abstractions/base") {
 		p.innerImports = append(p.innerImports, "#include <abstractions/base>")
 	}
+
+	ver, err := aaparser.GetVersion()
+	if err != nil {
+		return err
+	}
+	p.version = ver
 
 	return compiled.Execute(out, p)
 }
